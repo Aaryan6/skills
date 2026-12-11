@@ -12,6 +12,7 @@ The format follows the open [Agent Skills](https://agentskills.io) layout. These
 | [`gemini-api`](gemini-api/) | Use Google's official `gemini-api` CLI from the shell to generate and edit images, video, speech and music, transcribe audio and video, analyze files and YouTube links, and run managed agents. |
 | [`gemini-tts`](gemini-tts/) | Text to speech with Google's Gemini TTS for a single voice or multiple speakers. Style is directed in plain language, and output is written to a `.wav` file. |
 | [`ig-lookup`](ig-lookup/) | Instagram reels research that ranks a creator's reels by views, captions, likes, comments, dates, and hashtag top reels. Includes mp4 downloads, contact sheets, and Whisper transcripts using headless Playwright and yt-dlp. |
+| [`omni-flow`](omni-flow/) | Drive Google Flow (`flow.google.com`) from the terminal with Playwright and a saved Google login to generate videos (Gemini Omni / Veo) and images (Nano Banana) with `@` asset chips, uploads, start/end frames, dry-run credit checks, and automatic downloads. |
 | [`stop-motion-explainer`](stop-motion-explainer/) | Create vertical explainer reels in a hand-made stop-motion paper look. Each voiceover line gets an animated scene, with 12fps boil, grain, taped screenshots, karaoke captions, and HyperFrames rendering. |
 | [`x-lookup`](x-lookup/) | Fetch posts, text, images, and videos from X/Twitter, including trends, single posts, threads, search, and profiles, using headless Playwright. |
 
