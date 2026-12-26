@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Whiteboard film</title><style>body{margin:0;background:#222;display:grid;place-items:center;height:100vh}canvas{max-height:100vh;max-width:100vw}</style><canvas id="c"></canvas>
+<script src="engine/hands.js"></script><script src="engine/core.js"></script><script src="engine/people.js"></script><script src="engine/things.js"></script><script src="engine/stage.js"></script>
+<script src="voice.js" onerror="0"></script><script src="board.js"></script>
+<script>
+const cv = document.getElementById("c"), cx = cv.getContext("2d"), ready = load().then(() => { cv.width = W; cv.height = H; });
+function shot(i, w) { render(cx, i / FPS); const h = Math.round(w * H / W), o = new OffscreenCanvas(w, h), x = o.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(cv, 0, 0, w, h); return o.convertToBlob({ type: "image/jpeg", quality: .97 }).then(b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(",")[1]); f.readAsDataURL(b); })); }
+// open this file in a browser: click plays and pauses with sound, arrow keys step a frame
+if (!location.search.includes("render")) ready.then(() => {
+  const a = new Audio("out/mix.wav"); let t = 0, on = false, t0 = 0, mute = false; a.onerror = () => mute = true;
+  const go = () => { if (on) t = Math.min(mute ? (performance.now() - t0) / 1000 : a.currentTime, DUR - .01); render(cx, t); requestAnimationFrame(go); }; go();
+  onclick = () => { on = !on; t0 = performance.now() - t * 1000; if (on && !mute) { a.currentTime = t; a.play(); } else a.pause(); };
+  onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { on = false; a.pause(); t = clamp(t + d / FPS, 0, DUR - .01); } };
+});
+</script>

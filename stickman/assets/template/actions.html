@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Everything the stickman can do</title>
+<style>@font-face{font-family:InterV;src:url(fonts/inter-latin-var.woff2) format("woff2");font-weight:100 900}
+body{margin:0;padding:24px;background:#17181b;color:#f1f2f4;font:16px InterV,Inter,sans-serif}h1{font-size:24px;margin:0 0 4px}p{margin:0 0 16px;color:#a9adb6}
+nav{display:flex;gap:8px;margin-bottom:18px}button{font:600 14px InterV,Inter,sans-serif;padding:8px 14px;border-radius:8px;border:1px solid #3a3d45;background:#202226;color:#f1f2f4;cursor:pointer}button[aria-pressed=true]{background:#f1f2f4;color:#17181b}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}canvas{width:100%;border-radius:10px;display:block}</style></head>
+<body><h1>Everything the stickman can do</h1><p>Say the word under a figure to use it. Pick a look:</p><nav></nav><main></main>
+<script src="engine.js"></script>
+<script>
+let look = new URLSearchParams(location.search).get('look') || 'studio'; const nav = document.querySelector('nav'), main = document.querySelector('main');
+for (const l in LOOK) { const b = Object.assign(document.createElement('button'), { textContent: l, onclick: () => { look = l; paint(); } }); nav.append(b); } const paint = () => [...nav.children].forEach((b) => b.setAttribute('aria-pressed', b.textContent === look)); paint();
+const cells = Object.keys(ACT).map((n) => { const c = Object.assign(document.createElement('canvas'), { width: 360, height: 405 }); main.append(c); const x = c.getContext('2d'); x.scale(1.5, 1.5); return [n, x, c]; });
+requestAnimationFrame(function go(ms) { for (const [n, x, c] of cells) { const r = c.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) actionCell(x, n, ms / 1000, look); } requestAnimationFrame(go); });
+</script></body></html>
