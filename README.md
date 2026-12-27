@@ -1,4 +1,4 @@
-# skills
+﻿# skills
 
 A collection of agent skills, which are small, self-contained folders that teach an AI coding agent how to do one thing well. Each skill has a `SKILL.md` with the instructions an agent reads and, where needed, scripts it can run.
 
@@ -8,7 +8,7 @@ The format follows the open [Agent Skills](https://agentskills.io) layout. These
 
 | skill | what it does |
 |---|---|
-| [`ai-video-library`](ai-video-library/) | Search and pull 490+ live HTML/CSS/GSAP captions, animations, themes, backgrounds, cutouts, synthesized SFX, and AI music from [AI Video Library](https://aaryan6.github.io/ai-video-library/) on demand (zero-clone mode). |
+| [`ai-video-library`](ai-video-library/) | Search and pull 490+ live HTML/CSS/GSAP captions, animations, themes, backgrounds, cutouts, synthesized SFX, and AI music from [AI Video Library](https://video.byap.dev/) on demand (zero-clone mode). |
 | [`codex-image`](codex-image/) | Generate images with the Codex CLI's built-in image tool on your ChatGPT login. Supports reference images for consistent characters and `--transparent` for real alpha cut-outs. |
 | [`gemini-api`](gemini-api/) | Use Google's official `gemini-api` CLI from the shell to generate and edit images, video, speech and music, transcribe audio and video, analyze files and YouTube links, and run managed agents. |
 | [`gemini-tts`](gemini-tts/) | Text to speech with Google's Gemini TTS for a single voice or multiple speakers. Style is directed in plain language, and output is written to a `.wav` file. |

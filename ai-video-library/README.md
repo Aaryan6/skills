@@ -1,6 +1,6 @@
-# ai-video-library
+﻿# ai-video-library
 
-Search, inspect, and pull live HTML/CSS/GSAP captions, reusable animations, visual themes, pure-code backgrounds, transparent cutouts, code-synthesized SFX, and AI instrumental music from [AI Video Library](https://aaryan6.github.io/ai-video-library/) without cloning the full repository.
+Search, inspect, and pull live HTML/CSS/GSAP captions, reusable animations, visual themes, pure-code backgrounds, transparent cutouts, code-synthesized SFX, and AI instrumental music from [AI Video Library](https://video.byap.dev/) without cloning the full repository.
 
 ## Install
 

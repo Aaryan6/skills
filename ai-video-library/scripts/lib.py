@@ -32,6 +32,7 @@ REMOTE_BASES = [
     b.rstrip("/") + "/"
     for b in (
         os.environ.get("AI_VIDEO_LIBRARY_URL"),
+        "https://video.byap.dev",
         "https://aaryan6.github.io/ai-video-library",
         "https://raw.githubusercontent.com/Aaryan6/ai-video-library/main",
     )
