@@ -230,7 +230,7 @@ def cmd_find(a: argparse.Namespace) -> None:
         tval = i.get("style") if i["section"] == "captions" else i.get("type") or i.get("category")
         meta = ", ".join(x for x in (tval, i.get("where"), "16:9" if i.get("aspect") == "16:9" else None) if x)
         meta_s = f"{meta} | " if meta else ""
-        print(f'{i["id"]}\n    {i["section"]} | {dur}{i["title"]} | {meta_s}{item_path(i)}')
+        print(f'{i["id"]}\n    {i["section"]} | {dur}{i["title"]} | {meta_s}{"Coming soon, code not included" if i.get("pro") else item_path(i)}')
         if note:
             print(f"    {note[:150]}")
     mode = " (remote registry)" if L is None else ""
@@ -652,6 +652,8 @@ def bundle_remote(src_rel: str, dst: pathlib.Path) -> tuple[pathlib.Path, int]:
 
 
 def cmd_use(i: dict, project: str) -> None:
+    if i.get("pro"):
+        sys.exit(f'"{i["title"]}" is coming soon. Its code is not in the library yet, so there is nothing to copy. See https://video.byap.dev/#sec=themes')
     p = pathlib.Path(project).resolve()
     s = i["section"]
     if L is not None and (L == p or L in p.parents):

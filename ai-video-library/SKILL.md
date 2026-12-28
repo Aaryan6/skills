@@ -69,7 +69,7 @@ In local clone mode, `LIB find` quietly checks GitHub at most once every 24 hour
 |---|---|---|
 | `captions` | Animated caption styles | `--type kinetic-stack\|pill-box\|strip-bar\|word-pop`, `--where speaker\|full`, `--aspect 9:16\|16:9` |
 | `animations` | Reusable HTML/GSAP moves | `--type hook\|words\|transition\|number\|list\|compare\|proof\|screen\|object\|people\|time\|ending`, `--where speaker\|full`, `--aspect 9:16\|16:9` |
-| `themes` | Complete visual systems (`THEME.md`, `theme.css`, `preview.html`) | search words |
+| `themes` | Complete visual systems (`THEME.md`, `theme.css`, `preview.html`). Ones marked Coming soon are films to watch only, so never pick them for a build | search words, `--aspect` |
 | `starters` | Whole videos with cuts, music and sound, driven by one `CONFIG` | search words, `--aspect` |
 | `backgrounds` | Pure-code static & animated surfaces | search words |
 | `assets` | Transparent PNG/WebP/SVG cutouts & props | search words |
