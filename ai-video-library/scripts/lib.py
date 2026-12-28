@@ -1,11 +1,12 @@
 """AI Video Library CLI helper (works locally or zero-clone over HTTP).
 
-  find  <words...> [--in captions|animations|themes|backgrounds|assets|sfx|music] [--type <type>] [--where speaker|full] [--max 20]
+  find  <words...> [--in captions|animations|themes|backgrounds|assets|sfx|music|starters] [--type <type>] [--where speaker|full] [--aspect 9:16|16:9] [--max 20]
   show  <id>                                 show all metadata and paths for one item
   use   <id> [project folder]                copy/download item + required fonts, styles, and images into a project (alias: add)
   update [--preview | --refresh-skill]       pull library updates or refresh remote cache; --preview shows diff, --refresh-skill updates installed skill
   check                                      check local repo for videos, absolute paths, missing files/posters, stale index
-  poster <captions/<slug> | animations/components/<pack> | backgrounds/<slug>> [--force]
+  poster <captions/<slug> | animations/components/<pack> | backgrounds/<slug> | starters/<slug>> [--force]
+                                             9:16 pieces are shot at 540x960, 16:9 pieces at 1920x1080
   build                                      rebuild catalog.json and data.js (local repo only)
 """
 from __future__ import annotations
@@ -28,19 +29,26 @@ import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+GITHUB_REPO = "Aaryan6/ai-video-library"
+GITHUB_BRANCH = "main"
+CUSTOM_REMOTE_BASE = (os.environ.get("AI_VIDEO_LIBRARY_URL") or "").strip().rstrip("/")
+CUSTOM_REMOTE_BASE = (CUSTOM_REMOTE_BASE + "/") if CUSTOM_REMOTE_BASE else None
 REMOTE_BASES = [
     b.rstrip("/") + "/"
     for b in (
-        os.environ.get("AI_VIDEO_LIBRARY_URL"),
+        CUSTOM_REMOTE_BASE,
         "https://video.byap.dev",
         "https://aaryan6.github.io/ai-video-library",
-        "https://raw.githubusercontent.com/Aaryan6/ai-video-library/main",
+        f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}",
     )
     if b
 ]
 CACHE_DIR = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or (pathlib.Path.home() / ".cache")) / "ai-video-library"
 CACHE_CATALOG = CACHE_DIR / "catalog.json"
-CACHE_TTL_S = 86400
+CACHE_META = CACHE_DIR / "catalog.meta.json"
+CACHE_TTL_S = 3600
+_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_PINNED_SHA: str | None = None
 MEDIA = {".mp4", ".mov", ".webm", ".mkv"}
 
 REF = re.compile(
@@ -74,10 +82,48 @@ def _encode_rel(rel: str) -> str:
     return "/".join(urllib.parse.quote(seg, safe="") for seg in rel.lstrip("/").split("/"))
 
 
-def _fetch_bytes(rel: str, timeout: int = 30) -> bytes:
+def _pinned_base(sha: str) -> str:
+    return f"https://raw.githubusercontent.com/{GITHUB_REPO}/{sha}/"
+
+
+def _resolve_remote_sha(timeout: int = 10) -> str | None:
+    """Resolve HEAD commit SHA on GITHUB_BRANCH so catalog.json and component downloads stay pinned together."""
+    if CUSTOM_REMOTE_BASE:
+        return None
+    # 1. Git smart HTTP ref advertisement (no GitHub API rate limit)
+    try:
+        req = urllib.request.Request(
+            f"https://github.com/{GITHUB_REPO}.git/info/refs?service=git-upload-pack",
+            headers={"User-Agent": "ai-video-library-cli"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read().decode("utf-8", errors="ignore")
+        m = re.search(rf"([0-9a-f]{{40}}) refs/heads/{re.escape(GITHUB_BRANCH)}(?:\x00|\s|$)", body)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    # 2. Fallback to GitHub REST API
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GITHUB_REPO}/commits/{GITHUB_BRANCH}",
+            headers={"User-Agent": "ai-video-library-cli", "Accept": "application/vnd.github.sha"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            sha = resp.read().decode("utf-8", errors="ignore").strip()
+        if _SHA_RE.match(sha):
+            return sha
+    except Exception:
+        pass
+    return None
+
+
+def _fetch_bytes(rel: str, timeout: int = 30, sha: str | None = None) -> bytes:
     last_err: Exception | None = None
     enc = _encode_rel(rel)
-    for base in REMOTE_BASES:
+    use_sha = sha if sha is not None else _PINNED_SHA
+    bases = [_pinned_base(use_sha)] if (use_sha and not CUSTOM_REMOTE_BASE) else REMOTE_BASES
+    for base in bases:
         url = base + enc
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "ai-video-library-cli"})
@@ -88,19 +134,42 @@ def _fetch_bytes(rel: str, timeout: int = 30) -> bytes:
     raise RuntimeError(f"Could not fetch {rel}: {last_err}")
 
 
+def _read_cache_meta() -> dict | None:
+    if not CACHE_META.is_file():
+        return None
+    try:
+        meta = json.loads(CACHE_META.read_text(encoding="utf-8"))
+        return meta if isinstance(meta, dict) else None
+    except Exception:
+        return None
+
+
 def load(refresh: bool = False) -> dict:
+    global _PINNED_SHA
     if L is not None:
         return json.loads((L / "catalog.json").read_text(encoding="utf-8"))
     if not refresh and CACHE_CATALOG.is_file():
-        age = time.time() - CACHE_CATALOG.stat().st_mtime
-        if age < CACHE_TTL_S:
-            try:
-                return json.loads(CACHE_CATALOG.read_text(encoding="utf-8"))
-            except Exception:
-                pass
-    raw = _fetch_bytes("catalog.json")
+        meta = _read_cache_meta()
+        if meta and meta.get("custom_base") == CUSTOM_REMOTE_BASE:
+            sha = meta.get("sha")
+            age = time.time() - float(meta.get("fetched_at") or 0)
+            sha_ok = bool(CUSTOM_REMOTE_BASE) or (isinstance(sha, str) and bool(_SHA_RE.match(sha)))
+            if age < CACHE_TTL_S and sha_ok:
+                try:
+                    data = json.loads(CACHE_CATALOG.read_text(encoding="utf-8"))
+                    _PINNED_SHA = None if CUSTOM_REMOTE_BASE else sha
+                    return data
+                except Exception:
+                    pass
+    sha = _resolve_remote_sha()
+    raw = _fetch_bytes("catalog.json", sha=sha)
+    _PINNED_SHA = None if CUSTOM_REMOTE_BASE else sha
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     CACHE_CATALOG.write_bytes(raw)
+    CACHE_META.write_text(
+        json.dumps({"sha": _PINNED_SHA, "fetched_at": time.time(), "custom_base": CUSTOM_REMOTE_BASE}),
+        encoding="utf-8",
+    )
     return json.loads(raw.decode("utf-8"))
 
 
@@ -141,6 +210,8 @@ def cmd_find(a: argparse.Namespace) -> None:
             continue
         if a.where and i.get("where") != a.where:
             continue
+        if a.aspect and not str(i.get("aspect") or "").startswith(a.aspect):
+            continue
         title = i["title"].lower()
         hay = (
             " ".join(str(v) for k, v in i.items() if k not in ("wave", "url", "live", "specText", "files"))
@@ -157,7 +228,7 @@ def cmd_find(a: argparse.Namespace) -> None:
         note = i.get("motion") or i.get("bestFor") or i.get("desc") or i.get("prompt") or ""
         dur = f'{i["dur"]:.1f}s ' if isinstance(i.get("dur"), (int, float)) else ""
         tval = i.get("style") if i["section"] == "captions" else i.get("type") or i.get("category")
-        meta = ", ".join(x for x in (tval, i.get("where")) if x)
+        meta = ", ".join(x for x in (tval, i.get("where"), "16:9" if i.get("aspect") == "16:9" else None) if x)
         meta_s = f"{meta} | " if meta else ""
         print(f'{i["id"]}\n    {i["section"]} | {dur}{i["title"]} | {meta_s}{item_path(i)}')
         if note:
@@ -251,11 +322,11 @@ def _skill_diffs_against_installed(repo_skill: pathlib.Path, inst_skill: pathlib
     return diffs
 
 
-def _remote_skill_diffs(inst_skill: pathlib.Path) -> list[tuple[str, str, str]]:
+def _remote_skill_diffs(inst_skill: pathlib.Path, sha: str | None = None) -> list[tuple[str, str, str]]:
     diffs = []
     for rel in ("SKILL.md", "scripts/lib.py"):
         try:
-            new_text = _fetch_bytes(f"skill/{rel}").decode("utf-8", errors="replace")
+            new_text = _fetch_bytes(f"skill/{rel}", sha=sha).decode("utf-8", errors="replace")
         except Exception:
             continue
         dst = inst_skill / rel
@@ -269,6 +340,7 @@ def _cmd_update_remote(preview: bool, refresh_skill: bool) -> None:
     here = pathlib.Path(__file__).resolve()
     inst_skill = here.parents[1]
     before_total = 0
+    before_sha = (_read_cache_meta() or {}).get("sha")
     if CACHE_CATALOG.is_file():
         try:
             before_total = len(all_items(json.loads(CACHE_CATALOG.read_text(encoding="utf-8"))))
@@ -276,10 +348,13 @@ def _cmd_update_remote(preview: bool, refresh_skill: bool) -> None:
             pass
 
     if preview:
-        remote_cat = json.loads(_fetch_bytes("catalog.json").decode("utf-8"))
+        latest_sha = _resolve_remote_sha()
+        remote_cat = json.loads(_fetch_bytes("catalog.json", sha=latest_sha).decode("utf-8"))
         after_total = len(all_items(remote_cat))
-        print(f"Remote catalog: {after_total} items (cached: {before_total}, built {remote_cat.get('built', '?')})")
-        diffs = _remote_skill_diffs(inst_skill)
+        pin_note = f" @ {latest_sha[:7]}" if latest_sha else ""
+        prev_note = f", cached @ {before_sha[:7]}" if isinstance(before_sha, str) and before_sha else ""
+        print(f"Remote catalog: {after_total} items{pin_note} (cached: {before_total}{prev_note}, built {remote_cat.get('built', '?')})")
+        diffs = _remote_skill_diffs(inst_skill, sha=latest_sha)
         if not diffs:
             print("No changes to SKILL.md or scripts/lib.py.")
         else:
@@ -295,9 +370,10 @@ def _cmd_update_remote(preview: bool, refresh_skill: bool) -> None:
 
     cat = load(refresh=True)
     after_total = len(all_items(cat))
-    print(f"Refreshed remote catalog cache: {before_total} -> {after_total} items (built {cat.get('built', '?')}).")
+    pin_note = f" pinned to {_PINNED_SHA[:7]}" if _PINNED_SHA else ""
+    print(f"Refreshed remote catalog cache: {before_total} -> {after_total} items{pin_note} (built {cat.get('built', '?')}).")
 
-    diffs = _remote_skill_diffs(inst_skill)
+    diffs = _remote_skill_diffs(inst_skill, sha=_PINNED_SHA)
     if not diffs:
         if refresh_skill:
             print(f"Installed skill in {inst_skill.as_posix()} is already up to date.")
@@ -479,7 +555,10 @@ def cmd_show(i: dict) -> None:
         if L is not None:
             print("full path:", (L / item_path(i)).as_posix())
         else:
-            print("remote url:", REMOTE_BASES[0] + _encode_rel(item_path(i)))
+            base = _pinned_base(_PINNED_SHA) if (_PINNED_SHA and not CUSTOM_REMOTE_BASE) else REMOTE_BASES[0]
+            print("remote url:", base + _encode_rel(item_path(i)))
+            if _PINNED_SHA and not CUSTOM_REMOTE_BASE:
+                print("pinned commit:", _PINNED_SHA[:7])
     if i.get("specText"):
         print("\n" + i["specText"])
 
@@ -589,7 +668,7 @@ def cmd_use(i: dict, project: str) -> None:
         name = re.sub(r"[^a-z0-9]+", "-", (i.get("slug") or i["title"]).lower()).strip("-") + src.suffix.lower()
         to = d / name
         shutil.copy2(src, to)
-    elif s in ("captions", "animations", "backgrounds"):
+    elif s in ("captions", "animations", "backgrounds", "starters"):
         src = L / (i.get("path") or i["live"]["page"])
         d = p / s / (i.get("slug") or src.parent.name)
         bundle_local(src, d, {})
@@ -634,7 +713,7 @@ def _cmd_use_remote(i: dict, p: pathlib.Path) -> None:
         to = d / name
         to.write_bytes(_fetch_bytes(rel))
         print("downloaded to", to.as_posix())
-    elif s in ("captions", "animations", "backgrounds"):
+    elif s in ("captions", "animations", "backgrounds", "starters"):
         src_rel = i.get("path") or i["live"]["page"]
         d = p / s / (i.get("slug") or posixpath.basename(posixpath.dirname(src_rel)))
         to, n = bundle_remote(src_rel, d)
@@ -714,7 +793,7 @@ def cmd_check() -> None:
         seen.add(i["id"])
         if item_path(i) and not (repo / item_path(i)).exists():
             bad.append(f"{n}: file missing {item_path(i)}")
-        if i["section"] in ("captions", "animations", "backgrounds", "assets") and not i.get("poster"):
+        if i["section"] in ("captions", "animations", "backgrounds", "assets", "starters") and not i.get("poster"):
             bad.append(f"{n}: missing poster")
         if i["section"] == "themes" and not i.get("previews"):
             bad.append(f"{n}: missing preview images")
@@ -725,6 +804,16 @@ def cmd_check() -> None:
 
     print(f'{len(items)} items: ' + ", ".join(f"{len(v)} {k}" for k, v in c["sections"].items()) + f' | built {c["built"]}')
     print("\n".join("! " + b for b in bad[:50]) if bad else "no problems found")
+
+
+def poster_size(html: pathlib.Path) -> dict:
+    """Upright pieces are shot at half size, wide ones at full size (they fill the page on a desktop screen)."""
+    tag = re.search(r"<[^>]*\bdata-composition-id\b[^>]*>", html.read_text(encoding="utf-8", errors="ignore"))
+    size = {k: re.search(rf'\bdata-{k}=["\']?(\d+)', tag[0]) if tag else None for k in ("width", "height")}
+    w = int(size["width"][1]) if size["width"] else 1080
+    h = int(size["height"][1]) if size["height"] else 1920
+    k = 1 if w > h else 540 / w
+    return {"width": round(w * k), "height": round(h * k)}
 
 
 def cmd_poster(folder: str, force: bool) -> None:
@@ -747,10 +836,13 @@ def cmd_poster(folder: str, force: bool) -> None:
         for q in sorted(P.glob("*/meta.json")):
             m = json.loads(q.read_text(encoding="utf-8"))
             jobs.append((q.parent / m.get("file", "caption.html"), q.parent / m.get("poster", "poster.jpg"), m.get("posterAt", m.get("duration", 3.2) / 2)))
+    elif (P / "index.html").exists() and (P / "meta.json").exists():
+        m = json.loads((P / "meta.json").read_text(encoding="utf-8"))
+        jobs.append((P / m.get("file", "index.html"), P / m.get("poster", "poster.jpg"), m.get("posterAt", m.get("duration", 3) / 2)))
     elif (P / "bg.html").exists():
         jobs.append((P / "bg.html", P / "poster.jpg", None))
     else:
-        sys.exit("No manifest.json, caption.html, or bg.html found in " + str(P))
+        sys.exit("No manifest.json, caption.html, index.html, or bg.html found in " + str(P))
 
     with sync_playwright() as pw:
         b = pw.chromium.launch(channel="chrome", args=["--allow-file-access-from-files"])
@@ -760,6 +852,7 @@ def cmd_poster(folder: str, force: bool) -> None:
         for h, o, t in jobs:
             if o.exists() and not force:
                 continue
+            g.set_viewport_size(poster_size(h))
             g.goto(h.as_uri() + "#play=0", wait_until="load")
             if t is not None:
                 g.wait_for_function("document.documentElement.dataset.hfpReady === '1'", timeout=15000)
@@ -768,7 +861,7 @@ def cmd_poster(folder: str, force: bool) -> None:
             g.wait_for_timeout(300)
             o.parent.mkdir(exist_ok=True)
             im = Image.open(io.BytesIO(g.screenshot(type="png"))).convert("RGB")
-            im.save(o, quality=78, optimize=True, progressive=True)
+            im.save(o, quality=84 if im.width > im.height else 78, optimize=True, progressive=True)
             print("poster", o.relative_to(repo).as_posix() if repo in o.parents else o)
         b.close()
 
@@ -781,6 +874,7 @@ def main() -> None:
     p.add_argument("--in", dest="section")
     p.add_argument("--type")
     p.add_argument("--where", choices=["speaker", "full"])
+    p.add_argument("--aspect", choices=["9:16", "16:9"])
     p.add_argument("--max", type=int, default=20)
     p.add_argument("--force", action="store_true")
     p.add_argument("--preview", action="store_true")
