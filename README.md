@@ -8,7 +8,8 @@ The format follows the open [Agent Skills](https://agentskills.io) layout. These
 
 | skill | what it does |
 |---|---|
-| [`ai-video-library`](ai-video-library/) | Search and pull 490+ live HTML/CSS/GSAP captions, animations, themes, backgrounds, cutouts, synthesized SFX, and AI music from [AI Video Library](https://video.byap.dev/) on demand (zero-clone mode). |
+| [`ai-video-library`](ai-video-library/) | Search and pull 530+ live HTML/CSS/GSAP captions, animations, themes, backgrounds, cutouts, synthesized SFX, and AI music from [AI Video Library](https://video.byap.dev/) on demand (zero-clone mode). |
+| [`cinema-cut`](cinema-cut/) | Turn a raw talking-head clip or voiceover into a fast, film-graded 9:16 cinema B-roll montage: finds and screens B-roll, strips letterbox bars, snaps cuts to the beat, adds tight Swiss Inter captions with amber highlights and blurred-cinema title cards, plus an optional 1-vs-1 X split. |
 | [`codex-image`](codex-image/) | Generate images with the Codex CLI's built-in image tool on your ChatGPT login. Supports reference images for consistent characters and `--transparent` for real alpha cut-outs. |
 | [`gemini-api`](gemini-api/) | Use Google's official `gemini-api` CLI from the shell to generate and edit images, video, speech and music, transcribe audio and video, analyze files and YouTube links, and run managed agents. |
 | [`gemini-tts`](gemini-tts/) | Text to speech with Google's Gemini TTS for a single voice or multiple speakers. Style is directed in plain language, and output is written to a `.wav` file. |
